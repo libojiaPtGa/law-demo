@@ -1,0 +1,14 @@
+fastapi>=0.110
+uvicorn>=0.29
+httpx>=0.27
+pypdf>=4.0
+numpy>=1.26
+python-multipart>=0.0.9
+python-dotenv>=1.0
+
+# ---- 可选组件（不装也能跑，装了对应能力自动启用）----
+# 图片 OCR：需要另外安装 Tesseract-OCR 程序并勾选中文语言包 chi_sim
+# pytesseract>=0.3.10
+# Pillow>=10.0
+# 本地音频转写（体积较大，按需安装）
+# faster-whisper>=1.0

@@ -1,0 +1,31 @@
+# ── 密钥 / 环境配置 ──────────────────────────────
+.env
+*.env
+!.env.example
+backend/data/.secret
+
+# ── 运行期数据（数据库 / 上传件 / 索引） ─────────
+backend/data/
+!backend/data/.gitkeep
+data/
+uploads/
+
+# ── 答辩 PPT（本地改完再单独提交） ───────────────
+*.pptx
+*.ppt
+*.pdf.tmp
+~$*
+
+# ── Python ──────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# ── IDE / OS ────────────────────────────────────
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

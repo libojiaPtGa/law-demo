@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light">
+<title>律衡 · 法律知识库</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232563EB' stroke-width='1.4'%3E%3Cpath d='M12 3v18M5 8h14M5 8l-2 5h4zM19 8l-2 5h4zM8 21h8'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app" v-cloak>
+
+  <!-- 开场：深色底，细线天平，单一强调色 -->
+  <section v-if="view==='opening'" class="opening">
+    <svg class="opening-lines" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <path d="M-40,560 C220,520 380,600 620,560 S980,500 1240,560" />
+      <path d="M-40,620 C240,580 420,660 660,620 S1000,560 1240,620" />
+      <path d="M-40,140 C220,100 400,180 640,140 S1000,80 1240,140" />
+    </svg>
+    <div class="opening-inner">
+      <svg class="opening-mark" viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M24 6v34M8 16h32M8 16l-4 10h8zM40 16l-4 10h8zM16 40h16" />
+      </svg>
+      <div class="opening-word">律衡</div>
+      <div class="opening-line"></div>
+      <div class="opening-meta">法律知识库问答系统<span class="sep">/</span>本地运行</div>
+      <button class="opening-enter" @click="enter">进入系统</button>
+    </div>
+    <div class="opening-foot">FastAPI · Vue 3 · RAG　回答不构成法律意见</div>
+  </section>
+
+  <!-- 登录 -->
+  <section v-else-if="view==='login'" class="login">
+    <form class="login-box" @submit.prevent="doLogin">
+      <div class="login-eyebrow">LOCAL · RAG</div>
+      <div class="login-brand">律衡</div>
+      <div class="login-sub">法律知识库问答系统</div>
+      <label class="field">
+        <span>用户名</span>
+        <input v-model.trim="loginForm.username" autocomplete="username" maxlength="40" placeholder="liptga">
+      </label>
+      <label class="field">
+        <span>密码</span>
+        <input type="password" v-model="loginForm.password" autocomplete="current-password" maxlength="64" placeholder="••••••">
+      </label>
+      <div class="field-error" v-if="loginError" :key="loginErrorTick">{{ loginError }}</div>
+      <button class="btn btn-primary btn-block" :disabled="loginBusy">{{ loginBusy ? '验证中' : '登录' }}</button>
+      <button type="button" class="btn btn-quiet btn-block" @click="view='opening'">返回</button>
+    </form>
+  </section>
+
+  <!-- 主框架：侧边栏 + 内容 -->
+  <div v-else class="shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand" @click="go('home')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M5 8h14M5 8l-2 5h4zM19 8l-2 5h4zM8 21h8" /></svg>
+        <span>律衡</span>
+      </div>
+      <nav class="sidebar-nav">
+        <a v-for="n in navItems" :key="n.id" class="nav-item" :class="{active:view===n.id}" @click="go(n.id)">
+          <span class="nav-label">{{ n.label }}</span>
+        </a>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="sb-meta">{{ providerLabel }}</div>
+        <div class="sb-user">{{ username }}</div>
+        <a class="sb-logout" @click="logout">退出登录</a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="main-head">
+        <div class="crumb">律衡<span class="crumb-sep">/</span>{{ pageTitle }}</div>
+        <div class="main-head-right"><span class="tag">{{ providerLabel }}</span></div>
+      </header>
+
+      <!-- 概览 -->
+      <section v-if="view==='home'" class="view">
+        <div class="home-band" :style="parallax(0.08)">
+          <svg class="band-lines" viewBox="0 0 1200 240" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M-20,190 C240,160 420,215 660,185 S1000,150 1220,190" />
+            <path d="M-20,215 C260,190 440,235 680,210 S1020,180 1220,215" />
+            <path d="M-20,40 C240,20 420,60 660,40 S1000,15 1220,40" />
+          </svg>
+          <div class="band-content">
+            <div class="band-eyebrow">OVERVIEW · 知识库总览</div>
+            <div class="band-title">知识库概览</div>
+            <div class="band-meta">{{ stats.documents }} 份文档 · {{ stats.chunks }} 个知识片段 · 通道 {{ providerLabel }}</div>
+          </div>
+        </div>
+
+        <div class="metrics">
+          <div class="metric accent"><div class="m-label">文档</div><div class="m-value">{{ stats.documents }}</div></div>
+          <div class="metric"><div class="m-label">知识片段</div><div class="m-value">{{ stats.chunks }}</div></div>
+          <div class="metric"><div class="m-label">对话通道</div><div class="m-value m-text">{{ providerLabel }}</div></div>
+          <div class="metric"><div class="m-label">嵌入模型</div><div class="m-value m-text mono">{{ settings.active_embedder || '未初始化' }}</div></div>
+        </div>
+
+        <div class="split">
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">最近文档</span>
+              <a class="panel-link" @click="go('docs')">查看全部</a>
+            </div>
+            <table class="table">
+              <thead><tr><th>类型</th><th>标题</th><th class="num">片段</th><th>入库时间</th></tr></thead>
+              <tbody>
+                <tr v-for="d in recentDocs" :key="d.id" @click="go('docs'); openDoc(d.id)">
+                  <td><span class="tag">{{ kindLabel(d.kind) }}</span></td>
+                  <td class="cell-title">{{ d.title }}</td>
+                  <td class="num mono">{{ d.chunks }}</td>
+                  <td class="mono">{{ d.created_at.slice(0,16).replace('T',' ') }}</td>
+                </tr>
+                <tr v-if="!recentDocs.length"><td colspan="4" class="empty">暂无文档，前往 RAG 管理上传</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="col">
+            <div class="panel">
+              <div class="panel-head"><span class="panel-title">操作</span></div>
+              <a class="op-row" @click="go('rag')"><span class="op-num mono">01</span><span class="op-title">上传与模型设置</span><span class="op-hint">PDF / 图片 / 文字 / 音频</span></a>
+              <a class="op-row" @click="go('chat')"><span class="op-num mono">02</span><span class="op-title">开始法律问答</span><span class="op-hint">依据知识库作答</span></a>
+              <a class="op-row" @click="go('docs')"><span class="op-num mono">03</span><span class="op-title">查看已上传内容</span><span class="op-hint">片段预览与原件下载</span></a>
+              <a class="op-row" @click="go('nav')"><span class="op-num mono">04</span><span class="op-title">法律知识导航</span><span class="op-hint">权威站点与书籍</span></a>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><span class="panel-title">运行状态</span></div>
+              <div class="status-row"><span class="k">服务</span><span class="v mono">FastAPI · 127.0.0.1:8000</span></div>
+              <div class="status-row"><span class="k">对话通道</span><span class="v">{{ providerLabel }}</span></div>
+              <div class="status-row"><span class="k">嵌入通道</span><span class="v mono">{{ settings.active_embedder || '—' }}</span></div>
+              <div class="status-row"><span class="k">登录账号</span><span class="v mono">{{ username }}</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RAG 管理 -->
+      <section v-else-if="view==='rag'" class="view">
+        <div class="view-head">
+          <h1>RAG 管理</h1>
+          <p>模型通道、知识入库、安全审计</p>
+        </div>
+        <div class="split split-rag">
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">通道与索引</span>
+              <span class="tag mono">{{ settings.active_embedder || '未初始化' }}</span>
+            </div>
+            <div class="prov-row" v-for="p in settings.providers" :key="p.id" :class="{active:settings.provider===p.id}" @click="switchProvider(p.id)">
+              <span class="prov-left">
+                <span class="dot" :class="p.configured ? 'ok' : 'off'"></span>
+                <span class="prov-name">{{ p.name }}</span>
+              </span>
+              <span class="prov-right mono">{{ p.chat_model || p.base_url }}</span>
+            </div>
+            <div class="panel-actions">
+              <button class="btn btn-sm" :disabled="testing" @click="testConnection">{{ testing ? '测试中' : '测试连接' }}</button>
+              <button class="btn btn-quiet btn-sm" :disabled="reindexBusy" @click="reindex">{{ reindexBusy ? '重建中' : '重建索引' }}</button>
+            </div>
+            <div class="result" v-if="testResult" :class="testResult.ok ? 'ok' : 'bad'">
+              {{ testResult.ok ? '通道可用' : '通道不可用' }} · {{ testResult.detail }}
+              <span class="mono" v-if="testResult.latency_ms"> · {{ testResult.latency_ms }} ms</span>
+            </div>
+            <p class="note">密钥与模型名在 backend/.env 配置，进程环境变量优先。嵌入通道与对话通道相互独立：DeepSeek 不提供 embeddings，嵌入会走千问或本地 Ollama。</p>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><span class="panel-title">上传入库</span></div>
+            <div class="drop" :class="{drag:dragActive}" @click="$refs.fileInput.click()"
+                 @dragover.prevent="dragActive=true" @dragleave.prevent="dragActive=false" @drop.prevent="onDrop">
+              <div class="drop-title">拖拽文件到此处，或点击选择</div>
+              <div class="drop-hint">PDF / TXT / MD / PNG / JPG / MP3 / WAV 单个不超过 15 MB</div>
+              <input ref="fileInput" type="file" hidden multiple accept=".pdf,.txt,.md,.png,.jpg,.jpeg,.webp,.gif,.mp3,.wav,.m4a,.ogg,.flac" @change="onPick">
+            </div>
+            <div class="queue" v-if="uploads.length">
+              <div class="q-row" v-for="u in uploads" :key="u.id">
+                <span class="q-name">{{ u.name }}</span>
+                <span class="q-status" :class="'q-' + u.status">{{ u.info }}</span>
+                <span class="q-warn" v-for="(w, i) in u.warnings" :key="i">{{ w }}</span>
+              </div>
+            </div>
+            <div class="paste">
+              <div class="sub-label">或直接粘贴文字</div>
+              <input class="input" v-model="pasteForm.title" maxlength="80" placeholder="标题，例如：劳动合同法要点">
+              <textarea class="input input-area" v-model="pasteForm.text" rows="4" maxlength="200000" placeholder="粘贴法条、笔记或案例，入库后可被检索"></textarea>
+              <button class="btn btn-primary btn-sm" :disabled="pasteBusy || !pasteForm.text.trim()" @click="submitPaste">{{ pasteBusy ? '入库中' : '存入知识库' }}</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" style="margin-top:14px">
+          <div class="panel-head">
+            <span class="panel-title">安全审计</span>
+            <a class="panel-link" @click="loadAudit">刷新</a>
+          </div>
+          <table class="table">
+            <thead><tr><th>时间</th><th>来源</th><th>事件</th><th>详情</th><th>级别</th></tr></thead>
+            <tbody>
+              <tr v-for="e in audit" :key="e.id">
+                <td class="mono">{{ e.ts.replace('T',' ').slice(0,19) }}</td>
+                <td class="mono">{{ e.ip }}</td>
+                <td>{{ eventLabel(e.event) }}</td>
+                <td class="cell-detail">{{ e.detail }}</td>
+                <td><span class="tag" :class="'lv-' + (e.level || 'info')">{{ e.level || 'info' }}</span></td>
+              </tr>
+              <tr v-if="!audit.length"><td colspan="5" class="empty">暂无记录</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 对话 -->
+      <section v-else-if="view==='chat'" class="chat">
+        <div class="chat-head">
+          <h1>开始对话</h1>
+          <div class="chat-head-right">
+            <button class="btn btn-quiet btn-sm" v-if="messages.length" @click="messages=[]">清空</button>
+          </div>
+        </div>
+        <div class="chat-body" ref="chatBody">
+          <div class="chat-inner">
+            <div class="chat-start" v-if="!messages.length">
+              <div class="chat-start-head">
+                <div class="start-eyebrow">START · 开始提问</div>
+                <div class="empty-title">基于知识库回答法律问题</div>
+                <div class="empty-sub">回答前会做法律范围校验；引用编号对应下方原文片段。</div>
+              </div>
+              <div class="suggest-panel">
+                <div class="suggest-head"><span>常见问题</span><span class="mono">04</span></div>
+                <div class="suggest-list">
+                  <button class="suggest-row" v-for="s in suggestions" :key="s" @click="draft = s; sendChat()">{{ s }}</button>
+                </div>
+              </div>
+            </div>
+            <div class="turn" v-for="(m, i) in messages" :key="i" :class="m.role">
+              <div class="turn-role">{{ m.role === 'user' ? '你' : '助手' }}</div>
+              <div class="turn-body">
+                <div class="turn-text" :class="{guarded:m.guarded}">{{ m.text }}</div>
+                <div class="cites" v-if="m.citations && m.citations.length">
+                  <div class="cites-label">引用片段</div>
+                  <details class="cite" v-for="c in m.citations" :key="c.n">
+                    <summary class="cite-head">
+                      <span class="mono">[{{ c.n }}]</span>
+                      <span>{{ c.title }}</span>
+                      <span class="score mono">{{ c.score }}</span>
+                    </summary>
+                    <p class="cite-text">{{ c.text }}</p>
+                  </details>
+                </div>
+                <div class="turn-meta" v-if="m.mode">
+                  <span class="tag">{{ modeLabel(m.mode) }}</span>
+                </div>
+              </div>
+            </div>
+            <div class="turn assistant" v-if="chatBusy">
+              <div class="turn-role">助手</div>
+              <div class="turn-body"><div class="typing">检索知识库中</div></div>
+            </div>
+          </div>
+        </div>
+        <form class="composer" @submit.prevent="sendChat">
+          <textarea v-model="draft" rows="1" maxlength="2000" placeholder="输入法律问题，Enter 发送，Shift+Enter 换行"
+                    @keydown.enter.exact.prevent="sendChat"></textarea>
+          <button class="btn btn-primary" :disabled="chatBusy || !draft.trim()">发送</button>
+        </form>
+      </section>
+
+      <!-- 已上传内容 -->
+      <section v-else-if="view==='docs'" class="view">
+        <div class="view-head">
+          <h1>已上传内容</h1>
+          <p>共 {{ documents.length }} 份文档，点击行查看切分片段</p>
+        </div>
+        <div class="split split-docs">
+          <div class="panel">
+            <table class="table">
+              <thead><tr><th>类型</th><th>标题</th><th class="num">大小</th><th class="num">片段</th><th>入库</th></tr></thead>
+              <tbody>
+                <tr v-for="d in documents" :key="d.id" :class="{selected: detail && detail.id===d.id}" @click="openDoc(d.id)">
+                  <td><span class="tag">{{ kindLabel(d.kind) }}</span></td>
+                  <td class="cell-title">{{ d.title }}<span class="warn-mark" v-if="d.warnings">注意</span></td>
+                  <td class="num mono">{{ fmtSize(d.size) }}</td>
+                  <td class="num mono">{{ d.chunks }}</td>
+                  <td class="mono">{{ d.created_at.slice(0,10) }}</td>
+                </tr>
+                <tr v-if="!documents.length"><td colspan="5" class="empty">暂无内容，<a @click="go('rag')">前往上传</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="panel" v-if="detail">
+            <div class="panel-head"><span class="panel-title">{{ detail.title }}</span></div>
+            <div class="detail-meta">
+              <span class="kv"><span class="k">类型</span>{{ kindLabel(detail.kind) }}</span>
+              <span class="kv"><span class="k">原件</span>{{ detail.orig_name }}</span>
+              <span class="kv"><span class="k">大小</span>{{ fmtSize(detail.size) }}</span>
+              <span class="kv"><span class="k">字符</span>{{ detail.chars }}</span>
+              <span class="kv"><span class="k">片段</span>{{ detail.chunks }}</span>
+              <span class="kv"><span class="k">向量</span><span class="mono">{{ detail.embedder || '未向量化' }}</span></span>
+            </div>
+            <div class="note" v-if="detail.warnings">{{ detail.warnings }}</div>
+            <div class="panel-actions">
+              <button class="btn btn-quiet btn-sm" v-if="detail.stored_name" @click="downloadDoc">下载原件</button>
+              <button class="btn btn-sm" :class="deleteArm ? 'btn-danger' : 'btn-quiet'" @click="removeDoc">
+                {{ deleteArm ? '确认删除' : '删除' }}
+              </button>
+              <button class="btn btn-quiet btn-sm" v-if="deleteArm" @click="deleteArm=false">取消</button>
+            </div>
+            <div class="chunks">
+              <div class="chunk" v-for="c in detail.chunk_texts" :key="c.idx">
+                <span class="chunk-id mono">{{ c.idx + 1 }}</span>
+                <p>{{ c.text }}</p>
+              </div>
+              <div v-if="!detail.chunk_texts || !detail.chunk_texts.length" class="empty">未提取到文字，仅存档。</div>
+            </div>
+          </div>
+          <div class="panel doc-placeholder" v-else>
+            <div class="placeholder-title">文档详情</div>
+            <div class="placeholder-row"><span class="k">查看片段</span><span class="v">点击左侧任意一行</span></div>
+            <div class="placeholder-row"><span class="k">原件下载</span><span class="v">进入详情后点「下载原件」</span></div>
+            <div class="placeholder-row"><span class="k">删除文档</span><span class="v">二次确认后连同片段一并移除</span></div>
+            <div class="placeholder-note">入库时间为本地时间；片段按 500 字切分，检索按相似度排序。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 法律导航 -->
+      <section v-else-if="view==='nav'" class="view">
+        <div class="view-head">
+          <h1>法律知识导航</h1>
+          <p>权威站点与书籍，点击在新窗口打开</p>
+        </div>
+        <div class="nav-block" v-for="g in navGroups" :key="g.name">
+          <div class="nav-block-head">{{ g.name }}</div>
+          <div class="nav-links">
+            <a class="nav-link" v-for="l in g.links" :key="l.name" :href="l.url" target="_blank" rel="noopener noreferrer">
+              <span class="nav-link-name">{{ l.name }}</span>
+              <span class="nav-link-desc">{{ l.desc }}</span>
+              <span class="nav-link-host mono">{{ host(l.url) }}</span>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" v-if="toast">{{ toast }}</div>
+
+  <!-- 右下角常驻角色：未登录时以对话气泡提示登录 -->
+  <div class="companion" :class="'on-' + view">
+    <button class="companion-bubble" v-if="view==='opening' || view==='login'" @click="enter">赶紧去登录</button>
+    <img class="companion-img" src="assets/companion.png" alt="">
+  </div>
+</div>
+
+<script src="vendor/vue.global.prod.js"></script>
+<script src="vendor/axios.min.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
